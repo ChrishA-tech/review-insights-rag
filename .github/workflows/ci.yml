@@ -23,3 +23,30 @@ jobs:
       - run: |
           docker run -d -p 8080:8080 --name rvi rvi && sleep 20
           curl -fsS localhost:8080/health
+
+  deliver:
+    name: Package checked source
+    needs: [test, docker]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Archive the exact revision and record its checksum
+        run: |
+          mkdir -p "$RUNNER_TEMP/release"
+          git archive --format=tar.gz --prefix=review-insights-rag/ -o "$RUNNER_TEMP/release/review-insights-rag.tar.gz" "$GITHUB_SHA"
+          cd "$RUNNER_TEMP/release"
+          sha256sum review-insights-rag.tar.gz > SHA256SUMS
+          sha256sum --check SHA256SUMS
+      - uses: actions/upload-artifact@v6
+        with:
+          name: review-insights-rag-${{ github.sha }}
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
