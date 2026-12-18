@@ -118,3 +118,38 @@ uvicorn rvi.api:app --port 8080                # /health /search /aspects /odds-
 - Aspect rules are lexical and unaudited; negation ("not thin at all") is not handled.
 - Known-item search tests whether a retriever can find a specific review, not whether it finds the most useful reviews for a question.
 - No neural embeddings were available offline; a sentence-embedding retriever is the obvious next comparison.
+
+## Data source and retrieval
+The data is real but historical, not live: the Women's E-Commerce Clothing
+Reviews dataset from 2018 (see Data above). `scripts/get_data.sh` downloads
+the GitHub mirror CSV once with `curl -fsSL` and skips the download if
+`data/reviews.csv` already exists, so a stale or partial local file is reused
+until it is deleted by hand. There is no checksum verification of the
+download. Nothing fetches fresh reviews at run time; the API serves the
+downloaded corpus and the committed `artifacts/stats.json` snapshot.
+
+## Error handling
+- Loading (`src/rvi/data.py`) drops reviews without text, duplicate texts and
+  reviews without a department, and returns a log counting each removal, so
+  nothing is dropped silently. Missing titles are filled with an empty string.
+- The API returns 404 with the tool error message for an unknown department
+  instead of an empty result.
+- Every agent answer is checked before it is returned: numbers must match
+  tool results, cited review IDs must come from the search results, and quoted
+  text of 3 or more words must appear in a retrieved review. A failed check
+  allows one retry, then the agent abstains. Unknown tools and bad tool
+  arguments are returned as error results, and the tool-calling loop is capped
+  at 5 steps before abstaining.
+
+## Error analysis and limitations
+- In the recorded evaluation the checks removed all 6 unsupported answers
+  (5 invented citations and one number wrong by 10x) at the same supported
+  accuracy, but the agent also refused open questions it routed to the wrong
+  tool; see section 4 above for the full breakdown, including the harness bugs
+  found in the first run.
+- Aspect tagging is regex-based and unaudited, negation is not handled, and
+  the known-item retrieval benchmark measures finding a specific review rather
+  than usefulness for a question; see Limitations above.
+- The download mirror is trusted without a checksum, and the skip-if-present
+  behaviour means data provenance depends on whatever file is already in
+  `data/`.
